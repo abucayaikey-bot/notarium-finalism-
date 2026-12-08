@@ -1,6 +1,6 @@
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnDestroy, computed, effect, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { ClientAuthService } from '../core/client-auth';
+import { ClientAuthService, isGmailAddress } from '../core/client-auth';
 import { NotificationsService } from '../core/notifications';
 import { UiIcon } from '../shared/icon';
 import { LogoMark } from '../shared/logo';
@@ -9,7 +9,7 @@ import { LogoMark } from '../shared/logo';
   selector: 'app-portal-layout',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, UiIcon, LogoMark],
   template: `
-    <header class="pt-head">
+    <header class="pt-head" [class.is-public]="!showNav()">
       <div class="pt-head-inner">
         <a class="pt-brand" routerLink="/portal">
           <app-logo-mark tone="color" [logoWidth]="34" />
@@ -19,34 +19,39 @@ import { LogoMark } from '../shared/logo';
           </span>
         </a>
 
-        <nav class="pt-tabs">
-          <a routerLink="/portal/book" routerLinkActive="on"><ui-icon name="calendar" size="16" /> Book Appointment</a>
-          <a routerLink="/portal/appointments" routerLinkActive="on"><ui-icon name="list" size="16" /> My Appointments</a>
-          <a routerLink="/portal/notifications" routerLinkActive="on">
-            <ui-icon name="bell" size="16" /> Notifications
-            @if (notifs.unreadCount() > 0) {
-              <span class="pt-tab-dot"></span>
-            }
-          </a>
-        </nav>
-
-        <div class="pt-user">
-          @if (clients.account(); as acc) {
-            
-            <span class="pt-chip">
-              @if (acc.avatarUrl) {
-                <img class="pt-avatar" [src]="acc.avatarUrl" alt="" referrerpolicy="no-referrer" />
-              } @else {
-                <span class="pt-avatar pt-avatar-fallback">{{ acc.name.charAt(0).toUpperCase() }}</span>
+        @if (showNav()) {
+          <nav class="pt-tabs" aria-label="Client portal">
+            <a routerLink="/portal/book" routerLinkActive="on" ariaCurrentWhenActive="page">
+              <ui-icon name="calendar" size="16" /> Book Appointment
+            </a>
+            <a routerLink="/portal/appointments" routerLinkActive="on" ariaCurrentWhenActive="page">
+              <ui-icon name="list" size="16" /> My Appointments
+            </a>
+            <a routerLink="/portal/notifications" routerLinkActive="on" ariaCurrentWhenActive="page">
+              <ui-icon name="bell" size="16" /> Notifications
+              @if (notifs.unreadCount() > 0) {
+                <span class="pt-tab-dot"></span>
               }
-              <span class="pt-chip-name">{{ acc.name }}</span>
-            </span>
-            <button class="pt-logout" type="button" (click)="logout()" title="Log out">
-              <ui-icon name="logout" size="16" />
-              <span>Logout</span>
-            </button>
-          }
-        </div>
+            </a>
+          </nav>
+
+          <div class="pt-user">
+            @if (clients.account(); as acc) {
+              <span class="pt-chip">
+                @if (acc.avatarUrl) {
+                  <img class="pt-avatar" [src]="acc.avatarUrl" alt="" referrerpolicy="no-referrer" />
+                } @else {
+                  <span class="pt-avatar pt-avatar-fallback">{{ acc.name.charAt(0).toUpperCase() }}</span>
+                }
+                <span class="pt-chip-name">{{ acc.name }}</span>
+              </span>
+              <button class="pt-logout" type="button" (click)="logout()" title="Log out">
+                <ui-icon name="logout" size="16" />
+                <span>Logout</span>
+              </button>
+            }
+          </div>
+        }
       </div>
     </header>
 
@@ -80,6 +85,7 @@ import { LogoMark } from '../shared/logo';
         align-items: center;
         gap: 10px;
         text-decoration: none;
+        flex: none;
       }
       .pt-brand-txt { display: flex; flex-direction: column; line-height: 1.15; }
       .pt-brand-name {
@@ -127,7 +133,7 @@ import { LogoMark } from '../shared/logo';
         margin-left: -2px;
       }
 
-      .pt-user { display: flex; align-items: center; gap: 10px; }
+      .pt-user { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 
       .pt-chip {
         display: flex;
@@ -197,39 +203,70 @@ import { LogoMark } from '../shared/logo';
         padding: 16px 20px;
       }
 
+      /* Public landing page: branding-only header, no client navigation. */
+      .pt-head.is-public .pt-head-inner {
+        justify-content: center;
+        padding: 12px 20px;
+      }
+
       @media (max-width: 760px) {
         .pt-head-inner { flex-wrap: wrap; gap: 10px; padding: 10px 14px; }
-        .pt-tabs { order: 3; width: 100%; justify-content: stretch; }
-        .pt-tabs a { flex: 1; justify-content: center; padding: 9px 8px; font-size: 12px; }
+        .pt-tabs { order: 3; width: 100%; justify-content: stretch; gap: 4px; }
+        .pt-tabs a {
+          flex: 1 1 0;
+          min-width: 0;
+          flex-direction: column;
+          gap: 4px;
+          justify-content: center;
+          padding: 8px 4px;
+          font-size: 11.5px;
+          line-height: 1.2;
+          text-align: center;
+          white-space: normal;
+        }
+        .pt-tab-dot { position: absolute; top: 6px; right: 6px; margin: 0; }
         .pt-chip-name { display: none; }
         .pt-logout span { display: none; }
+        .pt-head.is-public .pt-head-inner { padding: 12px 14px; }
         .pt-main { padding: 20px 14px 40px; }
       }
     `,
   ],
 })
-export class PortalLayout implements OnInit, OnDestroy {
+export class PortalLayout implements OnDestroy {
   clients = inject(ClientAuthService);
   notifs = inject(NotificationsService);
   private router = inject(Router);
 
-  private unsubscribeRealtime?: () => void;
+  /** The client navigation only exists for a real, signed-in Gmail client. */
+  readonly showNav = computed(
+    () => !this.clients.loading() && this.clients.isClient(),
+  );
 
-  ngOnInit(): void {
-    this.notifs.refreshUnreadCount();
-    this.unsubscribeRealtime = this.notifs.subscribeToMine(() => {
-      this.notifs.refreshUnreadCount();
+  private stopRealtime?: () => void;
+
+  constructor() {
+    // Keep the unread badge / realtime channel in sync with the actual session,
+    // including after the Google OAuth redirect creates a fresh component.
+    effect(() => {
+      const signedIn = this.showNav();
+      this.stopRealtime?.();
+      this.stopRealtime = undefined;
+      if (!signedIn) return;
+      void this.notifs.refreshUnreadCount();
+      this.stopRealtime = this.notifs.subscribeToMine(() => {
+        void this.notifs.refreshUnreadCount();
+      });
     });
   }
 
   ngOnDestroy(): void {
-    if (this.unsubscribeRealtime) {
-      this.unsubscribeRealtime();
-    }
+    this.stopRealtime?.();
+    this.stopRealtime = undefined;
   }
 
   async logout(): Promise<void> {
     await this.clients.signOut();
-    this.router.navigate(['/portal']);
+    await this.router.navigate(['/portal']);
   }
 }
