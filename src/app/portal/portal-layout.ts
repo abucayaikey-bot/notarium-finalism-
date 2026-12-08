@@ -28,9 +28,9 @@ import { LogoMark } from '../shared/logo';
               <ui-icon name="list" size="16" /> My Appointments
             </a>
             <a routerLink="/portal/notifications" routerLinkActive="on" ariaCurrentWhenActive="page">
-              <ui-icon name="bell" size="16" /> Notifications
+              Notifications
               @if (notifs.unreadCount() > 0) {
-                <span class="pt-tab-dot"></span>
+                <span class="pt-tab-dot" aria-hidden="true"></span>
               }
             </a>
           </nav>
@@ -133,7 +133,15 @@ import { LogoMark } from '../shared/logo';
         margin-left: -2px;
       }
 
-      .pt-user { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+      /* Profile + Logout stay together on the far right of the header. */
+      .pt-user {
+        display: flex;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 10px;
+        margin-left: auto;
+        flex: none;
+      }
 
       .pt-chip {
         display: flex;
@@ -211,6 +219,12 @@ import { LogoMark } from '../shared/logo';
 
       @media (max-width: 760px) {
         .pt-head-inner { flex-wrap: wrap; gap: 10px; padding: 10px 14px; }
+        .pt-brand { min-width: 0; }
+        .pt-brand-txt { min-width: 0; }
+        .pt-brand-name { font-size: 16px; }
+        .pt-user { margin-left: auto; gap: 6px; flex: none; }
+        .pt-chip { padding: 3px; }
+        .pt-logout { padding: 8px; }
         .pt-tabs { order: 3; width: 100%; justify-content: stretch; gap: 4px; }
         .pt-tabs a {
           flex: 1 1 0;
@@ -227,6 +241,7 @@ import { LogoMark } from '../shared/logo';
         .pt-tab-dot { position: absolute; top: 6px; right: 6px; margin: 0; }
         .pt-chip-name { display: none; }
         .pt-logout span { display: none; }
+        .pt-avatar { width: 30px; height: 30px; }
         .pt-head.is-public .pt-head-inner { padding: 12px 14px; }
         .pt-main { padding: 20px 14px 40px; }
       }
